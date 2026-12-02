@@ -32,6 +32,12 @@ ignore = [
     # expected to remove it: 0.29 still depends on it. It is a proc-macro used at
     # compile time only, it is CLI-only, and nothing in the backend can reach it.
     { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained; a compile-time proc-macro via ratatui 0.29 (CLI only)" },
+    # `chrono` and `humantime` were marked unmaintained in RustSec (no patched release
+    # exists; neither is a vulnerability). `chrono` is coupled across sqlx Postgres
+    # bindings, api_types, and all workspace crates; `humantime` is CLI-only duration
+    # parsing/formatting. Track separately from dependency bumps for a time/jiff migration.
+    { id = "RUSTSEC-2026-0542", reason = "humantime is unmaintained (CLI only); no patched release exists" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained; used across sqlx and workspace with no patched release" },
 ]
 # Removed by the CLI redesign rather than ignored:
 #   RUSTSEC-2026-0002 — the `lru` unsoundness came with ratatui 0.26; 0.29 pulls
