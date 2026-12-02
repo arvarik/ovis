@@ -108,12 +108,13 @@ export function PolicyStudio() {
     },
   });
 
+  const { mutate: runInitialSimulation } = simulate;
+
   // One simulation on arrival, so the screen opens with real numbers instead of
   // an empty frame nobody knows how to fill.
   useEffect(() => {
-    simulate.mutate({ tier: 'standard', sample: 6 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    runInitialSimulation({ tier: 'standard', sample: 6 });
+  }, [runInitialSimulation]);
 
   const dirty = useMemo(() => {
     if (!policy || !committed) return false;

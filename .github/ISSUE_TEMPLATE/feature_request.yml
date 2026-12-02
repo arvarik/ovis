@@ -1,0 +1,45 @@
+name: Feature request
+description: Propose an improvement to the OVIS dashboard, CLI, API, or pruning workflow
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the suggestion. Please check existing [issues](https://github.com/arvarik/ovis/issues?q=is%3Aissue) first to avoid duplicates.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What operational or inspection workflow is hard or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: How should the web UI, CLI, or API solve it? Remember OVIS preserves honesty (no fabricated defaults or silent bulk crawl triggers).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Current workaround
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Explorer and content search
+        - Document inspector
+        - Connectors and live activity
+        - Pruning, policy studio, and trash
+        - LLM model probing and annotations
+        - Stats and metrics
+        - CLI and TUI
+        - HTTP API and SSE
+        - Operations, Docker, and configuration
+        - Other
+    validations:
+      required: true

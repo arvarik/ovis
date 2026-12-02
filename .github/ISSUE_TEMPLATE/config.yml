@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Read the documentation
+    url: https://github.com/arvarik/ovis/blob/main/docs/README.md
+    about: Setup, architecture, API, CLI, pruning, operations, and troubleshooting guides
+  - name: Report a security vulnerability
+    url: https://github.com/arvarik/ovis/security/policy
+    about: Report security issues privately instead of opening a public issue

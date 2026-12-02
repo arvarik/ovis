@@ -10,8 +10,8 @@ runs its own crawl and owns almost none of its own state.
 - **An Onyx deployment** with Postgres and OpenSearch reachable from wherever
   OVIS runs. Direct Postgres access is required (see the pgbouncer warning
   below).
-- **Docker**, or to build from source: **Rust** (stable) and **Node 20.19+ /
-  22+** for the web UI.
+- **Docker**, or to build from source: **Rust** (stable) and **Node 26+**
+  for the web UI.
 
 ## Quick start (Docker)
 
