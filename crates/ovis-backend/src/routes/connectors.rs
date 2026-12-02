@@ -9,7 +9,7 @@ use ovis_core::api_types::{
 use serde::Deserialize;
 
 use crate::error::AppError;
-use crate::extract::{Json, Query};
+use crate::extract::{Json, OptionalJson, Query};
 use crate::services::connectors as service;
 use crate::state::AppState;
 
@@ -219,18 +219,9 @@ pub async fn resume(
 pub async fn run_once(
     State(state): State<AppState>,
     Path(cc_pair_id): Path<i32>,
-    body: axum::body::Bytes,
+    OptionalJson(request): OptionalJson<RunOnceRequest>,
 ) -> Result<Response, AppError> {
-    let request: RunOnceRequest = if body.is_empty() {
-        RunOnceRequest::default()
-    } else {
-        serde_json::from_slice(&body).map_err(|e| {
-            AppError::BadRequest(format!(
-                "invalid run-once body: {e}. Expected \
-                 {{\"from_beginning\": bool, \"acknowledge_parked\": bool}} or no body at all."
-            ))
-        })?
-    };
+    let request = request.unwrap_or_default();
     Ok(axum::Json(service::run_once(&state, cc_pair_id, request).await?).into_response())
 }
 
