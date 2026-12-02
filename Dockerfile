@@ -6,11 +6,11 @@
 # ---------------------------------------------------------------------------
 # Stage 1 — the web UI
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS ui-builder
+FROM node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS ui-builder
 WORKDIR /app/ui
 
 COPY ui/package*.json ./
-RUN npm ci || npm install
+RUN npm ci
 
 COPY ui/ ./
 RUN npm run build
@@ -18,7 +18,7 @@ RUN npm run build
 # ---------------------------------------------------------------------------
 # Stage 2 — the Rust binary
 # ---------------------------------------------------------------------------
-FROM rust:1-slim-bookworm AS rust-builder
+FROM rust:1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS rust-builder
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -41,25 +41,32 @@ ARG OVIS_GIT_SHA=unknown
 ENV OVIS_GIT_SHA=${OVIS_GIT_SHA}
 
 # Both binaries: the server, and the CLI (which also embeds the UI).
-RUN cargo build --release --locked --bin ovis-backend --bin ovis
+# BuildKit cache mounts keep Cargo downloads and incremental artifacts out of
+# the image layer, so copy the finished binaries out before the mount closes.
+RUN --mount=type=cache,id=ovis-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=ovis-cargo-git,target=/usr/local/cargo/git \
+    --mount=type=cache,id=ovis-cargo-target,target=/app/target \
+    cargo build --release --locked --bin ovis-backend --bin ovis \
+    && cp /app/target/release/ovis-backend /usr/local/bin/ovis-backend \
+    && cp /app/target/release/ovis /usr/local/bin/ovis
 
 # ---------------------------------------------------------------------------
 # Stage 3 — runtime
 # ---------------------------------------------------------------------------
-FROM debian:bookworm-slim AS runtime
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     ca-certificates \
-    libssl3 \
+    libssl3t64 \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Run unprivileged: nothing here needs root.
 RUN useradd --system --create-home --shell /usr/sbin/nologin ovis
 
-COPY --from=rust-builder /app/target/release/ovis-backend /usr/local/bin/ovis-backend
-COPY --from=rust-builder /app/target/release/ovis /usr/local/bin/ovis
+COPY --from=rust-builder /usr/local/bin/ovis-backend /usr/local/bin/ovis-backend
+COPY --from=rust-builder /usr/local/bin/ovis /usr/local/bin/ovis
 # The index migration ships with the image so it can be applied from here.
 COPY --from=rust-builder /app/ops /app/ops
 

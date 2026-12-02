@@ -103,16 +103,18 @@ cargo audit                               # allowed exceptions documented in .ca
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push to `main`, every version tag and
-every pull request. Four jobs; the first three run in parallel and the fourth
-waits on all of them:
+`.github/workflows/ci.yml` runs on every push to `main`, every `v*.*.*` tag, and
+every pull request into `main`:
 
 | Job | What it runs |
 |---|---|
 | `rust` | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, then `cargo test --workspace` against a Postgres service container loaded with the captured Onyx schema, `seed.sql` and the support indexes |
-| `ui` | `npm ci`, typecheck, eslint, the design-token check, vitest, `vite build` |
+| `ui` | `npm ci`, `npm audit --audit-level=low`, typecheck, oxlint, the design-token check, vitest, `vite build` |
 | `supply chain` | `cargo deny check advisories bans licenses sources` |
-| `publish image` | the GHCR build — **only** after the other three pass, and never for a pull request |
+| `Workflow Security Lint (zizmor · actionlint)` | workflow security audit (`zizmor`) and lint (`actionlint`) |
+| `Docker Build & Runtime Smoke` | on pull requests: builds the container image, smoke-tests the binaries, and runs Grype against fixed high/critical CVEs |
+| `publish image` / `Scan published image (Grype)` | on `main` and `v*.*.*` tags (with `origin/main` ancestry verified for tags) — **only** after `rust`, `ui`, and `supply chain` pass; pushes to GHCR, attaches build provenance, and uploads Grype SARIF |
+| `Publish GitHub Release` | on `v*.*.*` tags reachable from `origin/main`, after checks and publish pass: creates a provenance-attested source tarball and GitHub Release |
 
 Two things about it are worth knowing.
 

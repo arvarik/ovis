@@ -1,9 +1,9 @@
 # Dependency updates, grouped so a week's patches are one reviewable PR rather
 # than thirty.
 #
-# This is only safe because every PR now runs the full pipeline: an update that
-# breaks the delete cascade, the reaper or the UI build fails its own check
-# before anyone looks at it.
+# A 7-day cooldown waits a week after a package release before proposing it,
+# keeping short-lived compromised releases out of pull requests. Security updates
+# bypass the cooldown and schedule and group together.
 version: 2
 
 updates:
@@ -11,11 +11,17 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       # Patch and minor bumps are the routine case and travel together.
       rust-minor:
         update-types: [minor, patch]
+      rust-security:
+        applies-to: security-updates
+        patterns: ["*"]
     commit-message:
       prefix: 'deps'
 
@@ -23,18 +29,45 @@ updates:
     directory: /ui
     schedule:
       interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       ui-minor:
         update-types: [minor, patch]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
     commit-message:
       prefix: 'deps(ui)'
 
-  # The workflow's own actions pin to major tags; this is what moves them when
-  # a new major lands, instead of them silently ageing.
+  # Keep workflow actions up to date weekly.
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
     commit-message:
       prefix: 'ci'
+
+  # Keep Dockerfile base images up to date weekly within the pinned majors.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "rust"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: 'deps(docker)'

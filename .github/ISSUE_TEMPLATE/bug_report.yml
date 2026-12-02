@@ -1,0 +1,79 @@
+name: Bug report
+description: Report incorrect behavior, a crash, or a mismatch with OVIS documentation
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug. Please search existing [issues](https://github.com/arvarik/ovis/issues?q=is%3Aissue) first.
+
+        **Do not report security vulnerabilities here.** Follow the [security policy](https://github.com/arvarik/ovis/security/policy) to report them privately.
+
+        Scrub `DATABASE_URL` passwords, `ONYX_API_KEY`, `OVIS_API_TOKEN`, LLM keys, and private hostnames before pasting logs or config.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Describe the unexpected behavior or error. Include screenshots or CLI output if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open /prune or run `ovis p ls --connector ...`
+        2. Trigger the action
+        3. Observe the error response or UI state
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OVIS version
+      description: Release tag or git commit from `GET /api/v1/system/version` or `ovis --version`.
+      placeholder: v1.0.3 (or commit SHA)
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Deployment method
+      options:
+        - Container image (ghcr.io/arvarik/ovis)
+        - Docker Compose (built from source)
+        - Native binary (ovis-backend / ovis server)
+        - CLI / TUI only (ovis)
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      options:
+        - Web UI
+        - CLI / TUI
+        - HTTP / SSE API
+        - Pruning engine / reaper / trash
+        - LLM probe / model annotation
+        - Build / Docker / CI
+    validations:
+      required: true
+  - type: input
+    id: onyx-version
+    attributes:
+      label: Onyx, Postgres, and OpenSearch versions
+      placeholder: Onyx v4.3.4, Postgres 15, OpenSearch 2.x
+  - type: textarea
+    id: logs
+    attributes:
+      label: Health output or logs (scrubbed)
+      description: Output from `curl -fsS localhost:8080/api/v1/system/health` or `ovis status` and relevant server/CLI logs with secrets removed.
+      render: text

@@ -33,7 +33,7 @@ are not embedded") before the first `npm run build`.
 
 ```bash
 npm run typecheck        # tsc -b
-npm run lint             # eslint
+npm run lint             # oxlint
 npm run lint:tokens      # off-token color usage fails the build
 npm test                 # vitest (hotkey layering, URL state, snippet safety, presets)
 node scripts/axe-audit.mjs    # WCAG 2 A/AA/2.1AA across the five routes, non-zero on violations
