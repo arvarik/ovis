@@ -71,8 +71,10 @@ jobs:
           components: clippy, rustfmt
 
       # Skip cache restore/save on tag builds to prevent cache poisoning.
-      - if: ${{ !startsWith(github.ref, 'refs/tags/') }} # zizmor: ignore[cache-poisoning]
+      - if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
 
       # First, because it needs no build and a formatting failure is the
       # cheapest one to report.
@@ -113,14 +115,21 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-          # Test/lint job only (never publish or release); tags skip caching at runtime.
-          cache: ${{ !startsWith(github.ref, 'refs/tags/') && 'npm' || '' }} # zizmor: ignore[cache-poisoning]
-          package-manager-cache: ${{ !startsWith(github.ref, 'refs/tags/') }}
-          cache-dependency-path: ui/package-lock.json
+          package-manager-cache: false
+
+      - name: Cache npm dependencies
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('ui/package-lock.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
 
       # `ci`, not `install`: the lockfile is the input, and a run that silently
       # resolved different versions would not be testing what ships.
-      - run: npm ci
+      - run: npm ci --prefer-offline
 
       - name: audit
         run: npm audit --audit-level=low
@@ -197,8 +206,8 @@ jobs:
           tags: ovis:smoke
           build-args: |
             OVIS_GIT_SHA=${{ github.sha }}
-          cache-from: type=gha,scope=smoke
-          cache-to: type=gha,mode=max,scope=smoke
+          cache-from: type=gha,scope=docker
+          cache-to: ${{ !startsWith(github.ref, 'refs/tags/') && 'type=gha,mode=max,scope=docker' || '' }}
 
       - name: Verify runtime binaries inside container
         run: |
@@ -209,6 +218,21 @@ jobs:
           OUT=$(docker run --rm ovis:smoke 2>&1 || true)
           echo "$OUT"
           echo "$OUT" | grep -q "DATABASE_URL"
+
+      - name: Get Grype DB cache date
+        id: grype-date
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Grype vulnerability DB
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/grype/db
+          key: grype-db-${{ runner.os }}-${{ steps.grype-date.outputs.day }}
+          restore-keys: |
+            grype-db-${{ runner.os }}-
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
 
       - name: Scan the image for fixed high & critical vulnerabilities
         uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
@@ -279,8 +303,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             OVIS_GIT_SHA=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=docker
+          cache-to: ${{ !startsWith(github.ref, 'refs/tags/') && 'type=gha,mode=max,scope=docker' || '' }}
           sbom: true
 
       - name: Attest image build provenance
@@ -312,6 +336,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Get Grype DB cache date
+        id: grype-date
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Grype vulnerability DB
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/grype/db
+          key: grype-db-${{ runner.os }}-${{ steps.grype-date.outputs.day }}
+          restore-keys: |
+            grype-db-${{ runner.os }}-
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
 
       - name: Scan the published image
         id: scan
