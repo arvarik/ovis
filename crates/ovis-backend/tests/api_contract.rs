@@ -23,7 +23,7 @@ use ovis_core::db::probe::SchemaProbe;
 use ovis_core::search::{IndexCapabilities, OsClient};
 use serde_json::{json, Value};
 use tower::ServiceExt;
-use wiremock::matchers::{method, path_regex};
+use wiremock::matchers::{body_json, method, path, path_regex};
 use wiremock::{Mock, MockServer, Request as MockRequest, ResponseTemplate};
 
 const INDEX: &str = "danswer_chunk_snowflake_arctic_embed_m";
@@ -259,6 +259,17 @@ async fn harness_with(mut configure: impl FnMut(&mut ServerConfig)) -> Option<Ha
     let llm_enabled = ovis_core::db::llm::ensure_tables(&db).await;
 
     let os = OsClient::new(&cfg.opensearch_url, None, None).unwrap();
+    let onyx = if cfg.onyx_configured() {
+        Some(
+            ovis_core::onyx::OnyxClient::new(
+                cfg.onyx_api_url.as_deref().unwrap_or_default(),
+                cfg.onyx_api_key.as_deref().unwrap_or_default(),
+            )
+            .expect("test onyx client"),
+        )
+    } else {
+        None
+    };
     let runtime = RuntimeMeta {
         index_name: INDEX.to_string(),
         embedding_model: "snowflake-arctic-embed:m".into(),
@@ -276,7 +287,7 @@ async fn harness_with(mut configure: impl FnMut(&mut ServerConfig)) -> Option<Ha
     let state = AppState {
         db,
         os,
-        onyx: None,
+        onyx,
         embed: None,
         caches: Caches::new(),
         runtime: Arc::new(ArcSwap::from_pointee(runtime)),
@@ -1103,6 +1114,150 @@ async fn every_connector_action_refuses_cleanly_without_an_onyx_key() {
         );
         assert_eq!(reply.error_code(), "ONYX_UNCONFIGURED", "{method} {uri}");
     }
+}
+
+#[tokio::test]
+async fn run_once_accepts_empty_and_json_bodies_and_rejects_invalid_json() {
+    let onyx_server = MockServer::start().await;
+    let Some(h) = harness_with(|cfg| {
+        cfg.onyx_api_url = Some(onyx_server.uri());
+        cfg.onyx_api_key = Some("test-key".into());
+    })
+    .await
+    else {
+        return skip("run_once_accepts_empty_and_json_bodies_and_rejects_invalid_json");
+    };
+
+    Mock::given(method("POST"))
+        .and(path("/manage/admin/connector/run-once"))
+        .and(body_json(json!({
+            "connector_id": 1,
+            "credential_ids": [1],
+            "from_beginning": false
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "success": true })))
+        .expect(2)
+        .mount(&onyx_server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/manage/admin/connector/run-once"))
+        .and(body_json(json!({
+            "connector_id": 1,
+            "credential_ids": [1],
+            "from_beginning": true
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "success": true })))
+        .expect(1)
+        .mount(&onyx_server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/manage/admin/connector/run-once"))
+        .and(body_json(json!({
+            "connector_id": 3,
+            "credential_ids": [1],
+            "from_beginning": false
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "success": true })))
+        .expect(1)
+        .mount(&onyx_server)
+        .await;
+
+    // 1. Empty body with no Content-Type -> RunOnceRequest::default().
+    let empty_no_ct = send(
+        &h.app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/v1/connectors/1/run-once")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(empty_no_ct.status, StatusCode::OK, "{}", empty_no_ct.body);
+    assert_eq!(empty_no_ct.json()["ok"], true);
+    assert_eq!(empty_no_ct.json()["action"], "run-once");
+
+    // 2. Empty body with Content-Type: application/json -> RunOnceRequest::default().
+    let empty_with_ct = send(
+        &h.app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/v1/connectors/1/run-once")
+            .header("content-type", "application/json")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(
+        empty_with_ct.status,
+        StatusCode::OK,
+        "{}",
+        empty_with_ct.body
+    );
+
+    // 3. Valid JSON body -> parsed RunOnceRequest.
+    let valid = send_json(
+        &h.app,
+        "POST",
+        "/api/v1/connectors/1/run-once",
+        json!({ "from_beginning": true }),
+    )
+    .await;
+    assert_eq!(valid.status, StatusCode::OK, "{}", valid.body);
+
+    // 4. Parked cc-pair (3): empty body keeps acknowledge_parked=false (409),
+    // while explicit acknowledge_parked=true proceeds (200).
+    let parked = send(
+        &h.app,
+        Request::builder()
+            .method("POST")
+            .uri("/api/v1/connectors/3/run-once")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(parked.status, StatusCode::CONFLICT);
+    assert_eq!(parked.error_code(), "PARKED_CONNECTOR");
+
+    let ack = send_json(
+        &h.app,
+        "POST",
+        "/api/v1/connectors/3/run-once",
+        json!({ "acknowledge_parked": true }),
+    )
+    .await;
+    assert_eq!(ack.status, StatusCode::OK, "{}", ack.body);
+
+    // 5. Invalid JSON (with or without Content-Type) -> 400 BAD_REQUEST with req_id.
+    for (ct, raw) in [
+        (Some("application/json"), "{bad"),
+        (None, "{bad"),
+        (Some("application/json"), r#"{"unknown": true}"#),
+        (Some("application/json"), r#"{"from_beginning": "yes"}"#),
+        (Some("application/json"), "   "),
+    ] {
+        let mut builder = Request::builder()
+            .method("POST")
+            .uri("/api/v1/connectors/1/run-once");
+        if let Some(ct) = ct {
+            builder = builder.header("content-type", ct);
+        }
+        let reply = send(&h.app, builder.body(Body::from(raw)).unwrap()).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::BAD_REQUEST,
+            "ct={ct:?} raw={raw:?} body={}",
+            reply.body
+        );
+        assert_eq!(reply.error_code(), "BAD_REQUEST");
+        let req_id = reply.req_id();
+        assert!(!req_id.is_empty() && req_id != "-");
+        assert_eq!(
+            reply.headers.get("x-request-id").unwrap().to_str().unwrap(),
+            req_id
+        );
+    }
+
+    onyx_server.verify().await;
 }
 
 #[tokio::test]
